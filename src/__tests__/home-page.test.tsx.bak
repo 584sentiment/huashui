@@ -1,0 +1,21 @@
+import { expect, test, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import HomePage from '@/app/[locale]/page'
+import { NextIntlClientProvider } from 'next-intl'
+import messages from '../../messages/en.json'
+
+// Disables a package that checks that code is only executed on the server side.
+// Also, this mock can be defined in the Vitest setup file.
+vi.mock('server-only', () => {
+  return {}
+})
+
+test('Home page', async () => {
+  render(
+    <NextIntlClientProvider messages={messages} locale="en">
+      <HomePage />
+    </NextIntlClientProvider>
+  )
+  const header = within(screen.getByRole('header'))
+  expect(header.getByRole('a', { name: 'logo' })).toBeDefined()
+})

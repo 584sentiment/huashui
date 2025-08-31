@@ -1,0 +1,84 @@
+import HomeNav from '@/components/home-nav'
+import { getPubDoc, getPubDocTitle } from './action'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { User } from 'next-auth'
+import { getLocale } from 'next-intl/server'
+import ThumbUpButton from '@/components/thumb-up-button'
+import Footer from '@/components/footer'
+
+export async function generateMetadata({ params }: { params: { publishId: string } }) {
+  const { publishId } = params
+
+  const pubDocTitle = await getPubDocTitle(publishId)
+  if (pubDocTitle == null) {
+    return {
+      title: '404 Document not found',
+    }
+  }
+  return {
+    title: pubDocTitle,
+  }
+}
+
+export default async function PubDocPage({ params }: { params: { publishId: string } }) {
+  const { publishId } = params
+
+  const pubDoc = await getPubDoc(publishId)
+  const user = pubDoc?.user
+  if (pubDoc == null || user == null) {
+    return (
+      <>
+        <HomeNav />
+        <main className="min-h-screen flex flex-col justify-center">
+          <p className="text-center text-muted-foreground">404 Document not found</p>
+        </main>
+      </>
+    )
+  }
+
+  const { title, htmlContent, updatedAt } = pubDoc
+  const locale = await getLocale()
+
+  return (
+    <>
+      <HomeNav />
+      <main className="min-h-screen flex flex-col items-center justify-between">
+        <div className="xl:w-[800px] lg:w-[800px] mx-auto my-24 text-base/8">
+          {/* title */}
+          <h1 className="text-3xl font-bold mb-4 mx-10">{title}</h1>
+          <div className="flex items-center justify-between mx-10 mb-4">
+            <div className="flex items-center">
+              <UserAvatar user={user} />
+              <span className="text-sm text-muted-foreground">{user.name}</span>
+            </div>
+            <span className="text-sm text-muted-foreground">
+              {new Date(updatedAt).toLocaleDateString(locale)}
+              {', '}
+              {new Date(updatedAt).toLocaleTimeString(locale)}
+            </span>
+          </div>
+          {/* content */}
+          <div
+            dangerouslySetInnerHTML={{ __html: htmlContent }}
+            className="tiptap ProseMirror prose dark:prose-invert focus:outline-none max-w-none"
+          ></div>
+          {/* thumbUp */}
+          <ThumbUpButton initialCount={pubDoc.thumbUpCount} publishId={publishId} />
+        </div>
+        <Footer />
+      </main>
+    </>
+  )
+}
+
+function UserAvatar({ user }: { user: User | null }) {
+  let { name, image, email } = user || {}
+  if (!name) name = email
+
+  return (
+    <Avatar className="h-7 w-7 border mr-1">
+      <AvatarImage src={image || ''} alt={name || ''} />
+      <AvatarFallback>{name?.slice(0, 1)}</AvatarFallback>
+    </Avatar>
+  )
+}

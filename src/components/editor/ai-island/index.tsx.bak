@@ -1,0 +1,147 @@
+'use client'
+
+import { useState, useRef, useEffect } from 'react'
+import { CONTENT_WIDTH, EVENT_KEY_FOCUS_AI } from '@/constants'
+import emitter from '@/lib/emitter'
+import { MenusWhenSelectionIsEmpty, MenusWhenSelectionIsNotEmpty } from './menus'
+import ResultPanel from './result-panel'
+import CustomInput from './custom-input'
+import useRequestAI from './useRequestAI'
+import Info from './info'
+import { useGetEditor } from '@/components/editor'
+
+export default function AIIsland() {
+  const editor = useGetEditor()
+  const [loading, setLoading] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [isFocus, setIsFocus] = useState(false)
+  const [instruction, setInstruction] = useState('')
+  const [isSelectionEmpty, setIsSelectionEmpty] = useState(true)
+  const [AIResult, setAIResult] = useState('')
+  const [delay, setDelay] = useState(0) // 每次请求间隔时间
+
+  const { requestAI, abortRequestAI, reRequestAI } = useRequestAI({
+    loading,
+    setAIResult,
+    setLoading,
+    setInstruction,
+    delay,
+    setDelay,
+  })
+
+  // 监听 input focus blur
+  useEffect(() => {
+    if (!inputRef.current) return
+    if (AIResult) return // AI 结果不为空时，不监听 focus blur
+    function handleFocus() {
+      setIsFocus(true)
+      setAIResult('')
+
+      // 判断是否有选中内容
+      if (editor == null) return
+      const { empty } = editor.state.selection
+      setIsSelectionEmpty(empty)
+    }
+    function handleBlur() {
+      setTimeout(() => setIsFocus(false), 150)
+    }
+    inputRef.current.addEventListener('focus', handleFocus)
+    inputRef.current.addEventListener('blur', handleBlur)
+
+    return () => {
+      if (!inputRef.current) return
+      inputRef.current.removeEventListener('focus', handleFocus)
+      inputRef.current.removeEventListener('blur', handleBlur) // eslint-disable-line
+    }
+  }, [inputRef, editor, AIResult])
+
+  // 监听空格输入，focus AI island
+  useEffect(() => {
+    if (editor == null) return
+    function fn(event: KeyboardEvent) {
+      if (event.key !== ' ') return
+      if (editor == null) return
+      const selection = editor.state.selection
+      if (!selection.empty) return
+
+      if (['codeBlock'].some((type) => editor.isActive(type))) return
+
+      const node = selection.$anchor.node()
+      if (node && node.isTextblock && node.textContent.trim() === '') {
+        event.preventDefault()
+        inputRef.current?.focus()
+      }
+    }
+    editor.view.dom.addEventListener('keydown', fn)
+    return () => editor.view.dom.removeEventListener('keydown', fn)
+  }, [editor])
+
+  // 监听编辑器 text-menu 中 Ask AI 菜单按钮
+  useEffect(() => {
+    function fn() {
+      if (isFocus) return
+      inputRef.current?.focus()
+    }
+    emitter.on(EVENT_KEY_FOCUS_AI, fn)
+    return () => emitter.off(EVENT_KEY_FOCUS_AI, fn) // 及时清除自定义事件
+  }, [inputRef, isFocus])
+
+  // 间隔时间递减
+  useEffect(() => {
+    const t = setInterval(() => {
+      setDelay((prev) => {
+        if (prev === 0) return 0
+        return prev - 1
+      })
+    }, 1000)
+    return () => clearInterval(t)
+  })
+
+  // if show info text
+  const [showInfo, setShowInfo] = useState(false)
+  useEffect(() => {
+    setShowInfo(!!isFocus || !!loading || !!AIResult)
+  }, [isFocus, loading, AIResult])
+
+  if (!editor) return null
+
+  return (
+    <div
+      className="absolute bottom-0 bg-background"
+      style={{ width: `${CONTENT_WIDTH}px`, marginLeft: `-${CONTENT_WIDTH / 2}px`, left: '50%' }}
+    >
+      {/* 显示 AI 输出结果 （当有选中内容时，不直接插入到编辑器） */}
+      <ResultPanel
+        isSelectionEmpty={isSelectionEmpty}
+        loading={loading}
+        result={AIResult}
+        setResult={setAIResult}
+        setInstruction={setInstruction}
+        reRequestAI={reRequestAI}
+      />
+
+      {/* AI 菜单，isSelectionEmpty 时 */}
+      {isFocus && !loading && isSelectionEmpty && !AIResult && (
+        <MenusWhenSelectionIsEmpty onRequestAI={requestAI} setInstruction={setInstruction} />
+      )}
+      {/* AI 菜单，isSelectionEmpty === false 时 */}
+      {isFocus && !loading && !isSelectionEmpty && !AIResult && (
+        <MenusWhenSelectionIsNotEmpty onRequestAI={requestAI} setInstruction={setInstruction} />
+      )}
+      {!isFocus && !loading && !AIResult && <div className="h-3">{/* 占位 */}</div>}
+      {/* AI 指令输入框 */}
+      <CustomInput
+        ref={inputRef}
+        isFocus={isFocus}
+        loading={loading}
+        isSelectionEmpty={isSelectionEmpty}
+        onRequestAI={requestAI}
+        onAbortRequestAI={abortRequestAI}
+        instruction={instruction}
+        setInstruction={setInstruction}
+        delay={delay}
+      />
+      <Info style={{ visibility: showInfo ? 'visible' : 'hidden', height: showInfo ? 'auto' : '5px' }} />
+    </div>
+  )
+}

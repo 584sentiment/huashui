@@ -1,0 +1,35 @@
+import { signOut } from 'auth'
+import { Button } from '@/components/ui/button'
+import { redirect } from 'next/navigation'
+
+export default function SignOutButton({
+  children,
+  className,
+  size,
+  variant,
+}: {
+  children: React.ReactNode
+  className?: string
+  size?: 'sm' | 'lg'
+  variant?: 'secondary' | 'ghost' | 'link' | 'default' | 'destructive' | 'outline' | null
+}) {
+  return (
+    <form
+      action={async () => {
+        'use server'
+        try {
+          await signOut({ redirect: false }) // redirect 不能在 try catch 内部
+        } catch (err) {
+          console.error('sign out error ', err)
+        } finally {
+          redirect('/user-info') // 在 try catch 外部跳转
+        }
+      }}
+      className="w-full"
+    >
+      <Button className={className} size={size} variant={variant}>
+        {children}
+      </Button>
+    </form>
+  )
+}

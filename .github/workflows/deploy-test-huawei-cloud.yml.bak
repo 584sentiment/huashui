@@ -1,0 +1,39 @@
+on:
+  push:
+    branches:
+      - test-deploy
+
+jobs:
+  Deploy:
+    name: Deploy to huawei-cloud
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: create ssh key
+        run: |
+          mkdir -p ~/.ssh/
+          echo "${{secrets.MY_ID_RSA}}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan "${{secrets.HUAWEI_CLOUD_IP}}" >> ~/.ssh/known_hosts
+          echo "---------- create ssh key done ----------"
+      - name: deploy
+        run: |
+          ssh root@${{secrets.HUAWEI_CLOUD_IP}} '
+            # Now we have got the access of EC2 and we will start the deploy .
+            cd ~/huashui-ai/huashuiai-web/ ;
+            echo '------ cd done ------' ;
+            git checkout test-deploy ;
+            git checkout . ;
+            git pull origin test-deploy ;
+            echo '------ git pull done ------' ;
+            docker rm $(docker stop $(docker ps -a -q --filter ancestor=huashuiai-web-docker)) ;
+            echo '------ docker rm done ------' ;
+            docker build -t huashuiai-web-docker . ;
+            echo '------ docker build done ------'
+            docker run -d -p 3000:3000 huashuiai-web-docker ;
+            echo '------ docker run done ------' ;
+            '
+      - name: remove ssh key
+        run: |
+          rm -rf ~/.ssh/
+          echo "---------- remove ssh key done ----------"
